@@ -1,4 +1,3 @@
-# app/core/mixins.py
 import uuid
 from datetime import datetime
 
