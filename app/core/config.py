@@ -14,7 +14,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    ROJECT_NAME: str = "Asset Manager API"
+    PROJECT_NAME: str = "Asset Manager API"
     API_V1_PREFIX: str = "/api/v1"
 
     # JWT Security Settings

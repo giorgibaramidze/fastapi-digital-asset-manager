@@ -1,9 +1,27 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-app = FastAPI(title="Asset Manager API")
+from app.api.v1.router import api_v1_router
+from app.core.config import settings
 
 
-@app.get("/health")
-def health_check() -> dict[str, str]:
-    """Return health status."""
-    return {"status": "ok"}
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title=settings.PROJECT_NAME,
+        docs_url="/docs",
+        redoc_url="/redoc",
+    )
+
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.include_router(api_v1_router)
+
+    return app
+
+
+app = create_app()

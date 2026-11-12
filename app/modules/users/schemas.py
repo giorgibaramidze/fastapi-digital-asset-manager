@@ -1,8 +1,11 @@
+import uuid
+from datetime import datetime
 from typing import Annotated, Self
 
 from pydantic import (
     AfterValidator,
     BaseModel,
+    ConfigDict,
     EmailStr,
     Field,
     model_validator,
@@ -35,3 +38,14 @@ class UserBase(BaseModel):
 
 class UserCreate(PasswordConfirmMixin, UserBase):
     """Schema for user registration."""
+
+
+class UserRead(UserBase):
+    """Public representation of a user without sensitive data."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
