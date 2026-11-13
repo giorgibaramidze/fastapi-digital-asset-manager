@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     # Redis Settings
     REDIS_HOST: str = "redis"
     REDIS_PORT: int = 6379
+    REDIS_DB: int = 0
 
     @computed_field
     @property
@@ -46,10 +47,10 @@ class Settings(BaseSettings):
             database=self.POSTGRES_DB,
         ).render_as_string(hide_password=False)
 
+    @computed_field
     @property
-    def redis_url(self) -> str:
-        """Return Redis connection URL."""
-        return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/0"
+    def REDIS_URL(self) -> str:
+        return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
 
 
 @lru_cache
