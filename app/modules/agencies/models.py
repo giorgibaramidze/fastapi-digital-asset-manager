@@ -7,6 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from app.modules.projects.models import Project
     from app.modules.users.models import User
 
 
@@ -35,4 +36,10 @@ class Agency(TimestampMixin, Base):
     owner: Mapped["User"] = relationship(
         "User",
         back_populates="agencies",
+    )
+    projects: Mapped[list["Project"]] = relationship(
+        "Project",
+        back_populates="agency",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
