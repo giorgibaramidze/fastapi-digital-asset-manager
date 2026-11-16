@@ -58,6 +58,12 @@ services:
       redis:
         condition: service_healthy
 
+  adminer:
+    image: adminer:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+
 volumes:
   postgres_data:
   redisinsight_data:

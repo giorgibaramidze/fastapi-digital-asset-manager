@@ -37,6 +37,13 @@ class AuthService:
 
     async def register(self, payload: UserCreate) -> User:
         """Create and commit a new user account."""
+        existing_user = await self.user_repo.get_by_email(payload.email)
+        if existing_user:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Email is already registered.",
+            )
+
         hashed = await run_in_threadpool(hash_password, payload.password)
         user = User(
             email=payload.email,
@@ -45,15 +52,9 @@ class AuthService:
             last_name=payload.last_name,
         )
 
-        try:
-            await self.user_repo.create(user)
-            await self.db.commit()
-            return user
-        except IntegrityError:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Email is already registered.",
-            )
+        await self.user_repo.create(user)
+        await self.db.commit()
+        return user
 
     async def login(self, email: str, password: str) -> TokenResponse:
         """Authenticate credentials and issue an access/refresh token pair."""
