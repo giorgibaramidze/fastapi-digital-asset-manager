@@ -1,5 +1,6 @@
 import uuid
 
+from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.agencies.models import Agency
@@ -19,6 +20,12 @@ class AgencyService:
         owner_id: uuid.UUID,
     ) -> Agency:
         """Create and commit a new agency owned by the current user."""
+        existing = await self.agency_repo.get_by_name_and_owner(payload.name, owner_id)
+        if existing:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An agency with this name already exists.",
+    )
         agency = Agency(
             name=payload.name,
             description=payload.description,
