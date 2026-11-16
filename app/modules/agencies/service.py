@@ -10,6 +10,7 @@ from app.modules.agencies.schemas import AgencyCreate
 
 class AgencyService:
     """Business logic for managing client agencies."""
+
     def __init__(self, db: AsyncSession, agency_repo: AgencyRepository) -> None:
         self.db = db
         self.agency_repo = agency_repo
@@ -25,7 +26,7 @@ class AgencyService:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="An agency with this name already exists.",
-    )
+            )
         agency = Agency(
             name=payload.name,
             description=payload.description,
@@ -34,3 +35,31 @@ class AgencyService:
         await self.agency_repo.create(agency)
         await self.db.commit()
         return agency
+
+    async def list_agencies(self, owner_id: uuid.UUID) -> list[Agency]:
+        """Return all agencies belonging to the current user."""
+        return await self.agency_repo.list_by_owner(owner_id)
+
+    async def get_agency(
+        self,
+        agency_id: uuid.UUID,
+        owner_id: uuid.UUID,
+    ) -> Agency:
+        """Fetch a single agency owned by the current user or raise 404."""
+        agency = await self.agency_repo.get_by_id_and_owner(agency_id, owner_id)
+        if not agency:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Agency not found.",
+            )
+        return agency
+
+    async def delete_agency(
+        self,
+        agency_id: uuid.UUID,
+        owner_id: uuid.UUID,
+    ) -> None:
+        """Delete an agency (projects cascade automatically in PostgreSQL)."""
+        agency = await self.get_agency(agency_id, owner_id)
+        await self.agency_repo.delete(agency)
+        await self.db.commit()
