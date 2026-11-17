@@ -46,3 +46,13 @@ async def list_projects(
 ) -> list[Project]:
     """List all projects belonging to an owned agency."""
     return await service.list_projects(agency_id, owner_id=current_user.id)
+
+
+@router.get("/projects/{project_id}", response_model=ProjectRead)
+async def get_project(
+    project_id: uuid.UUID,
+    current_user: CurrentUserDep,
+    service: ProjectServiceDep,
+) -> Project:
+    """Get a specific project by ID."""
+    return await service.get_project(project_id, owner_id=current_user.id)
