@@ -59,3 +59,22 @@ class ProjectService:
                 detail="Project not found.",
             )
         return project
+
+    async def delete_project(
+        self,
+        project_id: uuid.UUID,
+        owner_id: uuid.UUID,
+    ) -> None:
+        """Delete a project owned by the current user."""
+        project = await self.get_project(project_id, owner_id)
+        await self.project_repo.delete(project)
+        await self.db.commit()
+
+
+    async def list_projects(
+        self,
+        agency_id: uuid.UUID,
+        owner_id: uuid.UUID,
+    ) -> list[Project]:
+        """List all projects inside an owned agency."""
+        return await self.project_repo.list_by_agency(agency_id)

@@ -23,3 +23,26 @@ async def create_project(
 ) -> Project:
     """Create a new project under an owned agency."""
     return await service.create_project(agency_id, payload, owner_id=current_user.id)
+
+
+@router.delete("/projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_project(
+    project_id: uuid.UUID,
+    current_user: CurrentUserDep,
+    service: ProjectServiceDep,
+) -> None:
+    """Delete a project by ID."""
+    await service.delete_project(project_id, owner_id=current_user.id)
+
+
+@router.get(
+    "/agencies/{agency_id}/projects",
+    response_model=list[ProjectRead],
+)
+async def list_projects(
+    agency_id: uuid.UUID,
+    current_user: CurrentUserDep,
+    service: ProjectServiceDep,
+) -> list[Project]:
+    """List all projects belonging to an owned agency."""
+    return await service.list_projects(agency_id, owner_id=current_user.id)
