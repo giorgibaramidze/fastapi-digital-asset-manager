@@ -1,11 +1,23 @@
+import io
+from collections.abc import Callable
+
 from minio import Minio
 
 from app.core.config import settings
-from app.core.enums import AssetType
+from app.core.enums import AssetType, ImageFormat
+from app.managers.image_processor import ImageProcessor
 
 
 class MinIOManager:
     """Thin wrapper around a MinIO S3 client."""
+
+    IMAGE_TRANSFORMS: dict[ImageFormat, Callable[[bytes], bytes]] = {
+        ImageFormat.BASE: ImageProcessor.base,
+        ImageFormat.VERTICAL: ImageProcessor.vertical,
+        ImageFormat.LANDSCAPE: ImageProcessor.landscape,
+        ImageFormat.SQUARE: ImageProcessor.square,
+        ImageFormat.PORTRAIT: ImageProcessor.portrait,
+    }
 
     def __init__(
         self,
@@ -43,6 +55,43 @@ class MinIOManager:
         if not self._client:
             raise RuntimeError("MinIOManager is not connected. Call connect() first.")
         return self._client
+
+    def _put_bytes(
+        self,
+        bucket_name: str,
+        object_name: str,
+        data: bytes,
+        content_type: str,
+    ) -> None:
+        """Upload raw bytes to MinIO using an in-memory stream."""
+        self._get_client().put_object(
+            bucket_name=bucket_name,
+            object_name=object_name,
+            data=io.BytesIO(data),
+            length=len(data),
+            content_type=content_type,
+        )
+
+    def insert(
+        self,
+        asset_type: AssetType,
+        object_prefix: str,
+        data: bytes,
+        content_type: str,
+    ) -> list[str]:
+        """Store an asset (generating all variants for images) and return format names."""
+        bucket = asset_type.value
+        if asset_type == AssetType.IMAGES:
+            stored_formats: list[str] = []
+            for fmt, transform in self.IMAGE_TRANSFORMS.items():
+                variant_bytes = transform(data)
+                object_name = f"{object_prefix}/{fmt.value}"
+                self._put_bytes(bucket, object_name, variant_bytes, content_type)
+                stored_formats.append(fmt.value)
+            return stored_formats
+        object_name = f"{object_prefix}/{ImageFormat.BASE.value}"
+        self._put_bytes(bucket, object_name, data, content_type)
+        return [ImageFormat.BASE.value]
 
 
 minio_manager = MinIOManager(
