@@ -3,6 +3,7 @@ from functools import lru_cache
 from pydantic import computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
+from urllib.parse import quote_plus
 
 
 class Settings(BaseSettings):
@@ -35,6 +36,20 @@ class Settings(BaseSettings):
     REDIS_PORT: int = 6379
     REDIS_DB: int = 0
 
+    # MongoDB Settings
+    MONGO_HOST: str = "mongo"
+    MONGO_PORT: int = 27017
+    MONGO_INITDB_ROOT_USERNAME: str = "mongo"
+    MONGO_INITDB_ROOT_PASSWORD: str = "mongo"
+    MONGO_INITDB_DATABASE: str = "asset_manager"
+
+    # MinIO Settings
+    MINIO_HOST: str = "minio"
+    MINIO_PORT: int = 9000
+    MINIO_ROOT_USER: str = "minioadmin"
+    MINIO_ROOT_PASSWORD: str = "minioadmin"
+    MINIO_SECURE: bool = False
+
     @computed_field
     @property
     def DATABASE_URL(self) -> str:
@@ -51,6 +66,21 @@ class Settings(BaseSettings):
     @property
     def REDIS_URL(self) -> str:
         return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
+
+    @computed_field
+    @property
+    def MONGO_URL(self) -> str:
+        user = quote_plus(self.MONGO_INITDB_ROOT_USERNAME)
+        password = quote_plus(self.MONGO_INITDB_ROOT_PASSWORD)
+        return (
+            f"mongodb://{user}:{password}"
+            f"@{self.MONGO_HOST}:{self.MONGO_PORT}/?authSource=admin"
+        )
+
+    @computed_field
+    @property
+    def MINIO_ENDPOINT(self) -> str:
+        return f"{self.MINIO_HOST}:{self.MINIO_PORT}"
 
 
 @lru_cache

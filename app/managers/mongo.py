@@ -43,4 +43,4 @@ class MongoManager:
         return self._get_db()[asset_type.value]
 
 
-mongo_manager = MongoManager(settings.MONGO_URL, settings.MONGO_DB_NAME)
+mongo_manager = MongoManager(settings.MONGO_URL, settings.MONGO_INITDB_DATABASE)
