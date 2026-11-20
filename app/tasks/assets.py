@@ -1,9 +1,12 @@
 import base64
+import logging
 
 from app.core.celery_app import celery_app
 from app.core.enums import AssetType
 from app.managers.minio import minio_manager
 from app.managers.mongo import mongo_manager
+
+logger = logging.getLogger(__name__)
 
 
 @celery_app.task(name="assets.upload")
@@ -21,12 +24,16 @@ def upload_asset_task(
     object_prefix = f"{agency_id}/{project_id}/{asset_id}"
     raw_bytes = base64.b64decode(file_b64)
 
+    logger.info("Worker started upload: asset_id=%s type=%s", asset_id, asset_type)
+
     formats = minio_manager.insert(
         asset_type=asset_enum,
         object_prefix=object_prefix,
         data=raw_bytes,
         content_type=content_type,
     )
+
+    logger.info("Stored in MinIO: asset_id=%s formats=%s", asset_id, formats)
 
     return mongo_manager.insert(
         asset_type=asset_enum,

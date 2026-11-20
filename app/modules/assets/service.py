@@ -1,4 +1,5 @@
 import base64
+import logging
 import uuid
 
 from fastapi import HTTPException, UploadFile, status
@@ -9,6 +10,8 @@ from app.managers.redis import RedisManager
 from app.modules.assets.schemas import AssetUploadResponse, AssetUploadValidation
 from app.modules.projects.repository import ProjectRepository
 from app.tasks.assets import upload_asset_task
+
+logger = logging.getLogger(__name__)
 
 
 class AssetService:
@@ -63,6 +66,14 @@ class AssetService:
             filename=validated.filename,
             content_type=validated.content_type,
             file_b64=file_b64,
+        )
+        
+        logger.info(
+            "Queued asset upload: asset_id=%s type=%s project_id=%s file=%s",
+            asset_id,
+            validated.asset_type.value,
+            project.id,
+            validated.filename,
         )
 
         return AssetUploadResponse(
