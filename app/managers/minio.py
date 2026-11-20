@@ -1,7 +1,9 @@
 import io
 from collections.abc import Callable
+from datetime import timedelta
 
 from minio import Minio
+from minio.error import S3Error
 
 from app.core.config import settings
 from app.core.enums import AssetType, ImageFormat
@@ -92,6 +94,29 @@ class MinIOManager:
         object_name = f"{object_prefix}/{ImageFormat.BASE.value}"
         self._put_bytes(bucket, object_name, data, content_type)
         return [ImageFormat.BASE.value]
+
+    def get(
+        self,
+        asset_type: AssetType,
+        object_name: str,
+        expires_seconds: int = 3600,
+    ) -> str:
+        """Generate a time-limited pre-signed download URL for an object."""
+        return self._get_client().presigned_get_object(
+            bucket_name=asset_type.value,
+            object_name=object_name,
+            expires=timedelta(seconds=expires_seconds),
+        )
+
+    def exists(self, asset_type: AssetType, object_name: str) -> bool:
+        """Return True if the object exists in MinIO."""
+        try:
+            self._get_client().stat_object(asset_type.value, object_name)
+            return True
+        except S3Error as exc:
+            if exc.code in {"NoSuchKey", "NoSuchBucket"}:
+                return False
+            raise
 
 
 minio_manager = MinIOManager(
