@@ -53,3 +53,12 @@ class AssetUploadResponse(AssetBaseSchema):
     """Immediate 202 response returned after enqueuing the upload task."""
 
     status: str = "processing"
+
+
+class AssetDownloadResponse(BaseModel):
+    """Temporary pre-signed download URL response for an asset format."""
+    asset_id: int
+    asset_type: AssetType
+    format: str
+    download_url: str
+    expires_in_seconds: int
