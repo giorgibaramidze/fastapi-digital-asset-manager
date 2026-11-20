@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 celery_app = Celery(
     "asset_manager",
-    broker=settings.REDIS_URL,
+    broker=settings.CELERY_BROKER_URL,
     include=["app.tasks.assets"],
 )
 

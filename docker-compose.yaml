@@ -107,7 +107,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
-      
+
   mongo-express:
     image: mongo-express:latest
     container_name: asset_mongo_express
@@ -125,6 +125,38 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
+
+  celery_worker:
+    build: .
+    container_name: asset_celery_worker
+    restart: unless-stopped
+    command: celery -A app.core.celery_app:celery_app worker --loglevel=info -E
+    env_file:
+      - .env
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      
+  flower:
+    image: mher/flower:2.0.1
+    container_name: asset_flower
+    restart: unless-stopped
+    environment:
+      CELERY_BROKER_URL: redis://${REDIS_HOST:-redis}:${REDIS_PORT:-6379}/${CELERY_BROKER_DB:-1}
+      FLOWER_PORT: ${FLOWER_PORT:-5555}
+    ports:
+      - "${FLOWER_PORT:-5555}:${FLOWER_PORT:-5555}"
+    depends_on:
+      redis:
+        condition: service_healthy
+      celery_worker:
+        condition: service_started
 
 volumes:
   postgres_data:

@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     POSTGRES_PORT: int = 5432
     POSTGRES_DB: str = "asset_manager"
 
+    # Celery Settings
+    CELERY_BROKER_DB: int = 1
+
     # Redis Settings
     REDIS_HOST: str = "redis"
     REDIS_PORT: int = 6379
@@ -81,6 +84,11 @@ class Settings(BaseSettings):
     @property
     def MINIO_ENDPOINT(self) -> str:
         return f"{self.MINIO_HOST}:{self.MINIO_PORT}"
+
+    @computed_field
+    @property
+    def CELERY_BROKER_URL(self) -> str:
+        return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.CELERY_BROKER_DB}"
 
 
 @lru_cache
