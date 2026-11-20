@@ -27,13 +27,16 @@ class MinIOManager:
         access_key: str,
         secret_key: str,
         secure: bool = False,
+        public_endpoint: str | None = None,
     ) -> None:
         """Store MinIO connection settings; call connect() before storage calls."""
         self._endpoint = endpoint
+        self._public_endpoint = public_endpoint or endpoint
         self._access_key = access_key
         self._secret_key = secret_key
         self._secure = secure
         self._client: Minio | None = None
+        self._public_client: Minio | None = None
 
     def connect(self) -> None:
         """Build the MinIO client and ensure one bucket exists per asset type."""
@@ -49,9 +52,18 @@ class MinIOManager:
                     client.make_bucket(asset_type.value)
             self._client = client
 
+            self._public_client = Minio(
+                endpoint=self._public_endpoint,
+                access_key=self._access_key,
+                secret_key=self._secret_key,
+                secure=self._secure,
+                region="us-east-1",
+            )
+
     def disconnect(self) -> None:
         """Release the MinIO client reference."""
         self._client = None
+        self._public_client = None
 
     def _get_client(self) -> Minio:
         if not self._client:
@@ -101,8 +113,10 @@ class MinIOManager:
         object_name: str,
         expires_seconds: int = 3600,
     ) -> str:
-        """Generate a time-limited pre-signed download URL for an object."""
-        return self._get_client().presigned_get_object(
+        """Generate a time-limited pre-signed download URL reachable by the client."""
+        if not self._public_client:
+            raise RuntimeError("MinIOManager is not connected. Call connect() first.")
+        return self._public_client.presigned_get_object(
             bucket_name=asset_type.value,
             object_name=object_name,
             expires=timedelta(seconds=expires_seconds),
@@ -124,4 +138,5 @@ minio_manager = MinIOManager(
     access_key=settings.MINIO_ROOT_USER,
     secret_key=settings.MINIO_ROOT_PASSWORD,
     secure=settings.MINIO_SECURE,
+    public_endpoint=settings.MINIO_PUBLIC_ENDPOINT,
 )

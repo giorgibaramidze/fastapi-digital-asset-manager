@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     MINIO_ROOT_USER: str = "minioadmin"
     MINIO_ROOT_PASSWORD: str = "minioadmin"
     MINIO_SECURE: bool = False
+    MINIO_PUBLIC_ENDPOINT: str = "localhost:9000"
 
     @computed_field
     @property
