@@ -1,11 +1,11 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, UploadFile, status
+from fastapi import APIRouter, File, Form, Query, UploadFile, status
 
-from app.core.enums import AssetType
+from app.core.enums import AssetType, ImageFormat
 from app.modules.assets.dependencies import AssetServiceDep
-from app.modules.assets.schemas import AssetUploadResponse
+from app.modules.assets.schemas import AssetDownloadResponse, AssetUploadResponse
 from app.modules.auth.dependencies import CurrentUserDep
 
 router = APIRouter(tags=["Assets"])
@@ -28,5 +28,27 @@ async def upload_asset(
         project_id=project_id,
         asset_type=asset_type,
         file=file,
+        owner_id=current_user.id,
+    )
+
+
+@router.get(
+    "/projects/{project_id}/assets/{asset_type}/{asset_id}/download",
+    response_model=AssetDownloadResponse,
+)
+async def download_asset(
+    project_id: uuid.UUID,
+    asset_type: AssetType,
+    asset_id: int,
+    current_user: CurrentUserDep,
+    service: AssetServiceDep,
+    asset_format: Annotated[ImageFormat, Query(alias="format")] = ImageFormat.BASE,
+) -> AssetDownloadResponse:
+    """Get a temporary pre-signed MinIO download URL for an asset format."""
+    return await service.get_download_url(
+        project_id=project_id,
+        asset_type=asset_type,
+        asset_id=asset_id,
+        asset_format=asset_format,
         owner_id=current_user.id,
     )

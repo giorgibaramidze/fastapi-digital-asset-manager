@@ -3,11 +3,18 @@ import logging
 import uuid
 
 from fastapi import HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 
-from app.core.enums import AssetType
+from app.core.enums import AssetType, ImageFormat
+from app.managers.minio import MinIOManager
+from app.managers.mongo import MongoManager
 from app.managers.redis import RedisManager
-from app.modules.assets.schemas import AssetUploadResponse, AssetUploadValidation
+from app.modules.assets.schemas import (
+    AssetDownloadResponse,
+    AssetUploadResponse,
+    AssetUploadValidation,
+)
 from app.modules.projects.repository import ProjectRepository
 from app.tasks.assets import upload_asset_task
 
@@ -21,9 +28,13 @@ class AssetService:
         self,
         project_repo: ProjectRepository,
         redis: RedisManager,
+        mongo: MongoManager,
+        minio: MinIOManager,
     ) -> None:
         self.project_repo = project_repo
         self.redis = redis
+        self.mongo = mongo
+        self.minio = minio
 
     async def upload_asset(
         self,
@@ -67,7 +78,7 @@ class AssetService:
             content_type=validated.content_type,
             file_b64=file_b64,
         )
-        
+
         logger.info(
             "Queued asset upload: asset_id=%s type=%s project_id=%s file=%s",
             asset_id,
@@ -82,4 +93,67 @@ class AssetService:
             agency_id=project.agency_id,
             project_id=project.id,
             filename=validated.filename,
+        )
+
+    async def get_download_url(
+        self,
+        project_id: uuid.UUID,
+        asset_type: AssetType,
+        asset_id: int,
+        asset_format: ImageFormat,
+        owner_id: uuid.UUID,
+        expires_seconds: int = 3600,
+    ) -> AssetDownloadResponse:
+        """Verify ownership and return a temporary MinIO download URL."""
+        project = await self.project_repo.get_by_id_and_owner(project_id, owner_id)
+        if not project:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Project not found.",
+            )
+
+        doc = await run_in_threadpool(self.mongo.get, asset_type, asset_id)
+        if not doc or doc.get("project_id") != str(project.id):
+            logger.warning(
+                "Asset not found: asset_id=%s type=%s project_id=%s",
+                asset_id,
+                asset_type.value,
+                project.id,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Asset not found.",
+            )
+
+        if asset_format.value not in doc.get("formats", []):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Format '{asset_format.value}' is not available for this asset.",
+            )
+
+        object_name = (
+            f"{project.agency_id}/{project.id}/{asset_id}/{asset_format.value}"
+        )
+        if not await run_in_threadpool(self.minio.exists, asset_type, object_name):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Asset file not found in storage.",
+            )
+
+        url = await run_in_threadpool(
+            self.minio.get, asset_type, object_name, expires_seconds
+        )
+        logger.info(
+            "Generated download URL: asset_id=%s type=%s format=%s expires=%ss",
+            asset_id,
+            asset_type.value,
+            asset_format.value,
+            expires_seconds,
+        )
+        return AssetDownloadResponse(
+            asset_id=asset_id,
+            asset_type=asset_type,
+            format=asset_format.value,
+            download_url=url,
+            expires_in_seconds=expires_seconds,
         )

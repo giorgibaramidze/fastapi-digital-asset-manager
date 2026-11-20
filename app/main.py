@@ -11,6 +11,7 @@ from app.api.v1.router import api_v1_router
 from app.core.config import settings
 from app.core.logging import setup_logging
 from app.db.session import engine
+from app.managers.minio import minio_manager
 from app.managers.mongo import mongo_manager
 from app.managers.redis import redis_manager
 
@@ -22,8 +23,10 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await redis_manager.connect()
     await run_in_threadpool(mongo_manager.connect)
+    await run_in_threadpool(minio_manager.connect)
     logger.info("All managers connected (Redis, MongoDB, MinIO).")
     yield
+    await run_in_threadpool(minio_manager.disconnect)
     await run_in_threadpool(mongo_manager.disconnect)
     await redis_manager.disconnect()
     await engine.dispose()
