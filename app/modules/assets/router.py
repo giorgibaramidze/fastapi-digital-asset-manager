@@ -5,7 +5,7 @@ from fastapi import APIRouter, File, Form, Query, UploadFile, status
 
 from app.core.enums import AssetType, ImageFormat
 from app.modules.assets.dependencies import AssetServiceDep
-from app.modules.assets.schemas import AssetDownloadResponse, AssetUploadResponse
+from app.modules.assets.schemas import AssetDownloadResponse, AssetRead, AssetUploadResponse
 from app.modules.auth.dependencies import CurrentUserDep
 
 router = APIRouter(tags=["Assets"])
@@ -51,4 +51,19 @@ async def download_asset(
         asset_id=asset_id,
         asset_format=asset_format,
         owner_id=current_user.id,
+    )
+
+
+@router.get("/projects/{project_id}/assets", response_model=list[AssetRead])
+async def list_project_assets(
+    project_id: uuid.UUID,
+    current_user: CurrentUserDep,
+    service: AssetServiceDep,
+    asset_type: Annotated[AssetType | None, Query()] = None,
+) -> list[AssetRead]:
+    """List all assets belonging to an owned project (optionally filtered by type)."""
+    return await service.list_by_project(
+        project_id=project_id,
+        owner_id=current_user.id,
+        asset_type=asset_type,
     )

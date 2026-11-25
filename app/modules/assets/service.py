@@ -12,6 +12,7 @@ from app.managers.mongo import MongoManager
 from app.managers.redis import RedisManager
 from app.modules.assets.schemas import (
     AssetDownloadResponse,
+    AssetRead,
     AssetUploadResponse,
     AssetUploadValidation,
 )
@@ -157,3 +158,33 @@ class AssetService:
             download_url=url,
             expires_in_seconds=expires_seconds,
         )
+
+    async def list_by_project(
+        self,
+        project_id: uuid.UUID,
+        owner_id: uuid.UUID,
+        asset_type: AssetType | None = None,
+    ) -> list[AssetRead]:
+        """List all assets belonging to an owned project."""
+        project = await self.project_repo.get_by_id_and_owner(project_id, owner_id)
+        if not project:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Project not found.",
+            )
+        target_types = [asset_type] if asset_type else list(AssetType)
+        assets: list[AssetRead] = []
+        for current_type in target_types:
+            docs = await run_in_threadpool(
+                self.mongo.list_by_filter,
+                current_type,
+                {"project_id": str(project.id)},
+            )
+            for doc in docs:
+                assets.append(AssetRead(asset_type=current_type, **doc))
+        logger.info(
+            "Listed project assets: project_id=%s count=%s",
+            project.id,
+            len(assets),
+        )
+        return assets

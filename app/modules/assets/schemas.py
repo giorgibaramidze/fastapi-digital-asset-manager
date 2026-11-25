@@ -57,8 +57,14 @@ class AssetUploadResponse(AssetBaseSchema):
 
 class AssetDownloadResponse(BaseModel):
     """Temporary pre-signed download URL response for an asset format."""
+
     asset_id: int
     asset_type: AssetType
     format: str
     download_url: str
     expires_in_seconds: int
+
+
+class AssetRead(AssetBaseSchema):
+    content_type: str
+    formats: list[str]
