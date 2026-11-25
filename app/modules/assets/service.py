@@ -10,6 +10,7 @@ from app.core.enums import AssetType, ImageFormat
 from app.managers.minio import MinIOManager
 from app.managers.mongo import MongoManager
 from app.managers.redis import RedisManager
+from app.modules.agencies.repository import AgencyRepository
 from app.modules.assets.schemas import (
     AssetDownloadResponse,
     AssetRead,
@@ -28,11 +29,13 @@ class AssetService:
     def __init__(
         self,
         project_repo: ProjectRepository,
+        agency_repo: AgencyRepository,
         redis: RedisManager,
         mongo: MongoManager,
         minio: MinIOManager,
     ) -> None:
         self.project_repo = project_repo
+        self.agency_repo = agency_repo
         self.redis = redis
         self.mongo = mongo
         self.minio = minio
@@ -185,6 +188,40 @@ class AssetService:
         logger.info(
             "Listed project assets: project_id=%s count=%s",
             project.id,
+            len(assets),
+        )
+        return assets
+
+
+    async def list_by_agency(
+        self,
+        agency_id: uuid.UUID,
+        owner_id: uuid.UUID,
+        asset_type: AssetType | None = None,
+    ) -> list[AssetRead]:
+        """List all assets belonging to an owned agency."""
+        agency = await self.agency_repo.get_by_id_and_owner(agency_id, owner_id)
+        if not agency:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Agency not found.",
+            )
+
+        target_types = [asset_type] if asset_type else list(AssetType)
+        assets: list[AssetRead] = []
+
+        for current_type in target_types:
+            docs = await run_in_threadpool(
+                self.mongo.list_by_filter,
+                current_type,
+                {"agency_id": str(agency.id)},
+            )
+            for doc in docs:
+                assets.append(AssetRead(asset_type=current_type, **doc))
+
+        logger.info(
+            "Listed agency assets: agency_id=%s count=%s",
+            agency.id,
             len(assets),
         )
         return assets
