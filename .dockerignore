@@ -9,3 +9,4 @@ venv/
 .vscode/
 postman/
 .postman/
+minio.license

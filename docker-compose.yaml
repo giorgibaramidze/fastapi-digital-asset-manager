@@ -3,7 +3,7 @@ services:
     build: .
     container_name: asset_api
     restart: unless-stopped
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     ports:
       - "8000:8000"
     env_file:
@@ -33,7 +33,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      test: [ "CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' ]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -42,8 +42,11 @@ services:
     image: redis:7-alpine
     container_name: asset_redis
     restart: unless-stopped
+    command: redis-server --appendonly yes
     ports:
       - "6379:6379"
+    volumes:
+      - redis_data:/data
     healthcheck:
       test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
@@ -160,6 +163,7 @@ services:
 
 volumes:
   postgres_data:
+  redis_data:
   redisinsight_data:
   minio_data:
   mongo_data:
