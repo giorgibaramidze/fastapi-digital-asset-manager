@@ -7,7 +7,6 @@ class RedisManager:
     """Thin async wrapper around a Redis connection pool."""
 
     def __init__(self, redis_url: str) -> None:
-        """Store the Redis connection URL; call connect() before executing commands."""
         self._redis_url = redis_url
         self._client: aioredis.Redis | None = None
 
@@ -29,16 +28,20 @@ class RedisManager:
         return self._client
 
     async def blacklist_token(self, jti: str, ttl_seconds: int) -> None:
-        """Store a revoked token JTI in Redis until its natural expiration."""
         if ttl_seconds > 0:
             await self._get_client().set(f"blacklist:{jti}", "1", ex=ttl_seconds)
 
-    async def is_token_blacklisted(self, jti: str) -> bool:
-        """Check whether a token JTI exists in the blacklist."""
-        return bool(await self._get_client().exists(f"blacklist:{jti}"))
+    async def blacklist_token_once(self, jti: str, ttl_seconds: int) -> bool:
+        if ttl_seconds <= 0:
+            return False
+        # NX makes check-and-set atomic so concurrent refresh calls cannot reuse one token
+        result = await self._get_client().set(
+            f"blacklist:{jti}", "1", ex=ttl_seconds, nx=True
+        )
+        return bool(result)
+
 
     async def next_asset_id(self) -> int:
-        """Atomically increment and return the shared asset ID counter."""
         return await self._get_client().incr("asset:id:counter")
 
 

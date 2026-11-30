@@ -1,6 +1,7 @@
 import uuid
 
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.agencies.repository import AgencyRepository
@@ -11,8 +12,6 @@ from app.tasks.assets import bulk_delete_assets_task
 
 
 class ProjectService:
-    """Business logic for managing agency projects."""
-
     def __init__(
         self,
         db: AsyncSession,
@@ -55,8 +54,16 @@ class ProjectService:
             description=payload.description,
             agency_id=agency_id,
         )
-        await self.project_repo.create(project)
-        await self.db.commit()
+
+        try:
+            await self.project_repo.create(project)
+            await self.db.commit()
+        except IntegrityError:
+            await self.db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A project with this name already exists in this agency.",
+            )
         return project
 
     async def get_project(

@@ -10,13 +10,11 @@ from pydantic import BaseModel
 
 from app.core.config import settings
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_PREFIX}/auth/login")
 password_hasher = PasswordHash.recommended()
 
 
 class TokenType(StrEnum):
-    """Distinguishes access tokens from refresh tokens."""
-
     ACCESS = "access"
     REFRESH = "refresh"
 
@@ -32,12 +30,10 @@ class TokenPayload(BaseModel):
 
 
 def hash_password(plain_password: str) -> str:
-    """Return an Argon2 hash of the plain-text password."""
     return password_hasher.hash(plain_password)
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify a plain-text password against its stored hash."""
     return password_hasher.verify(plain_password, hashed_password)
 
 
@@ -59,7 +55,6 @@ def _create_token(
 
 
 def create_access_token(user_id: str | uuid.UUID) -> str:
-    """Create a short-lived access token."""
     return _create_token(
         user_id,
         TokenType.ACCESS,
@@ -68,7 +63,6 @@ def create_access_token(user_id: str | uuid.UUID) -> str:
 
 
 def create_refresh_token(user_id: str | uuid.UUID) -> str:
-    """Create a long-lived refresh token."""
     return _create_token(
         user_id,
         TokenType.REFRESH,
@@ -91,6 +85,6 @@ def decode_token(token: str, expected_type: TokenType) -> TokenPayload:
 
 
 def get_remaining_ttl(payload: TokenPayload) -> int:
-    """Return remaining token lifetime in seconds (minimum 1)."""
     now_ts = int(datetime.now(UTC).timestamp())
+    # Redis SET EX requires a strictly positive TTL
     return max(payload.exp - now_ts, 1)

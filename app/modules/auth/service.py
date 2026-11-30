@@ -3,6 +3,7 @@ import uuid
 import jwt
 from fastapi import HTTPException, status
 from fastapi.concurrency import run_in_threadpool
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import (
@@ -22,8 +23,6 @@ from app.modules.users.schemas import UserCreate
 
 
 class AuthService:
-    """Handles user registration, login, token rotation, and logout."""
-
     def __init__(
         self,
         db: AsyncSession,
@@ -35,7 +34,6 @@ class AuthService:
         self.redis = redis
 
     async def register(self, payload: UserCreate) -> User:
-        """Create and commit a new user account."""
         existing_user = await self.user_repo.get_by_email(payload.email)
         if existing_user:
             raise HTTPException(
@@ -51,12 +49,18 @@ class AuthService:
             last_name=payload.last_name,
         )
 
-        await self.user_repo.create(user)
-        await self.db.commit()
+        try:
+            await self.user_repo.create(user)
+            await self.db.commit()
+        except IntegrityError:
+            await self.db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Email is already registered.",
+            )
         return user
 
     async def login(self, email: str, password: str) -> TokenResponse:
-        """Authenticate credentials and issue an access/refresh token pair."""
         user = await self.user_repo.get_by_email(email.strip().lower())
         if not user or not await run_in_threadpool(
             verify_password, password, user.hashed_password
@@ -79,7 +83,6 @@ class AuthService:
         )
 
     async def refresh(self, refresh_token: str) -> TokenResponse:
-        """Rotate a valid refresh token for a new token pair."""
         try:
             payload = decode_token(refresh_token, expected_type=TokenType.REFRESH)
         except jwt.PyJWTError:
@@ -88,13 +91,14 @@ class AuthService:
                 detail="Invalid or expired refresh token.",
             )
 
-        if await self.redis.is_token_blacklisted(payload.jti):
+        revoked_now = await self.redis.blacklist_token_once(
+            payload.jti, get_remaining_ttl(payload)
+        )
+        if not revoked_now:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Refresh token has been revoked.",
             )
-
-        await self.redis.blacklist_token(payload.jti, get_remaining_ttl(payload))
 
         try:
             user_id = uuid.UUID(payload.sub)
@@ -117,7 +121,6 @@ class AuthService:
         )
 
     async def logout(self, refresh_token: str) -> None:
-        """Blacklist the provided refresh token until expiration."""
         try:
             payload = decode_token(refresh_token, expected_type=TokenType.REFRESH)
             await self.redis.blacklist_token(payload.jti, get_remaining_ttl(payload))
