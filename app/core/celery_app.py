@@ -28,15 +28,14 @@ celery_app.conf.update(
 
 @worker_process_init.connect
 def init_worker_managers(**_kwargs: object) -> None:
-    """Connect Mongo and MinIO once when each Celery worker process boots."""
     setup_logging()
     mongo_manager.connect()
     minio_manager.connect()
+    logger.info("Celery worker connected to MongoDB and MinIO.")
 
 
 @worker_process_shutdown.connect
 def shutdown_worker_managers(**_kwargs: object) -> None:
-    """Close Mongo and MinIO connections when a Celery worker process exits."""
-    logger.info("Celery worker connected to MongoDB and MinIO.")
     minio_manager.disconnect()
     mongo_manager.disconnect()
+    logger.info("Celery worker disconnected from MongoDB and MinIO.")
