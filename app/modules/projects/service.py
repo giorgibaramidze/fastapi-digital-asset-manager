@@ -7,7 +7,6 @@ from app.modules.agencies.repository import AgencyRepository
 from app.modules.projects.models import Project
 from app.modules.projects.repository import ProjectRepository
 from app.modules.projects.schemas import ProjectCreate
-
 from app.tasks.assets import bulk_delete_assets_task
 
 
@@ -24,13 +23,25 @@ class ProjectService:
         self.project_repo = project_repo
         self.agency_repo = agency_repo
 
+    async def _ensure_owned_agency(
+        self,
+        agency_id: uuid.UUID,
+        owner_id: uuid.UUID,
+    ) -> None:
+        agency = await self.agency_repo.get_by_id_and_owner(agency_id, owner_id)
+        if not agency:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Agency not found.",
+            )
+
     async def create_project(
         self,
         agency_id: uuid.UUID,
         payload: ProjectCreate,
         owner_id: uuid.UUID,
     ) -> Project:
-        """Create and commit a new project under an owned agency."""
+        await self._ensure_owned_agency(agency_id, owner_id)
         existing = await self.project_repo.get_by_name_and_agency(
             payload.name, agency_id
         )
@@ -82,5 +93,5 @@ class ProjectService:
         agency_id: uuid.UUID,
         owner_id: uuid.UUID,
     ) -> list[Project]:
-        """List all projects inside an owned agency."""
+        await self._ensure_owned_agency(agency_id, owner_id)
         return await self.project_repo.list_by_agency(agency_id)
