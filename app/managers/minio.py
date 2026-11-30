@@ -3,6 +3,7 @@ from collections.abc import Callable
 from datetime import timedelta
 
 from minio import Minio
+from minio.deleteobjects import DeleteObject
 from minio.error import S3Error
 
 from app.core.config import settings
@@ -131,6 +132,27 @@ class MinIOManager:
             if exc.code in {"NoSuchKey", "NoSuchBucket"}:
                 return False
             raise
+
+    def delete(self, asset_type: AssetType, prefix: str) -> int:
+        client = self._get_client()
+        bucket = asset_type.value
+        # Trailing slash prevents prefix collision (e.g. "1" matching "10/base")
+        normalized_prefix = prefix if prefix.endswith("/") else f"{prefix}/"
+        objects = list(
+            client.list_objects(bucket, prefix=normalized_prefix, recursive=True)
+        )
+        if not objects:
+            return 0
+        delete_list = [
+            DeleteObject(obj.object_name)
+            for obj in objects
+            if obj.object_name is not None
+        ]
+        # remove_objects is a lazy generator; consuming it actually executes the delete
+        errors = list(client.remove_objects(bucket, delete_list))
+        if errors:
+            raise RuntimeError(f"Failed to delete MinIO objects: {errors}")
+        return len(delete_list)
 
 
 minio_manager = MinIOManager(

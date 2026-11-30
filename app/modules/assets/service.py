@@ -12,13 +12,14 @@ from app.managers.mongo import MongoManager
 from app.managers.redis import RedisManager
 from app.modules.agencies.repository import AgencyRepository
 from app.modules.assets.schemas import (
+    AssetDeleteResponse,
     AssetDownloadResponse,
     AssetRead,
     AssetUploadResponse,
     AssetUploadValidation,
 )
 from app.modules.projects.repository import ProjectRepository
-from app.tasks.assets import upload_asset_task
+from app.tasks.assets import delete_asset_task, upload_asset_task
 
 logger = logging.getLogger(__name__)
 
@@ -192,7 +193,6 @@ class AssetService:
         )
         return assets
 
-
     async def list_by_agency(
         self,
         agency_id: uuid.UUID,
@@ -225,3 +225,38 @@ class AssetService:
             len(assets),
         )
         return assets
+
+    async def delete_asset(
+        self,
+        project_id: uuid.UUID,
+        asset_type: AssetType,
+        asset_id: int,
+        owner_id: uuid.UUID,
+    ) -> AssetDeleteResponse:
+        project = await self.project_repo.get_by_id_and_owner(project_id, owner_id)
+        if not project:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Project not found.",
+            )
+        doc = await run_in_threadpool(self.mongo.get, asset_type, asset_id)
+        
+        # Ensure the asset actually belongs to this project (asset_id is global)
+        if not doc or doc.get("project_id") != str(project.id):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Asset not found.",
+            )
+        delete_asset_task.delay(
+            asset_type=asset_type.value,
+            asset_id=asset_id,
+            agency_id=str(project.agency_id),
+            project_id=str(project.id),
+        )
+        logger.info(
+            "Queued asset deletion: asset_id=%s type=%s project_id=%s",
+            asset_id,
+            asset_type.value,
+            project.id,
+        )
+        return AssetDeleteResponse(asset_id=asset_id, asset_type=asset_type)

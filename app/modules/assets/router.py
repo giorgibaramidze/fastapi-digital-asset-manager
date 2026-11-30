@@ -6,6 +6,7 @@ from fastapi import APIRouter, File, Form, Query, UploadFile, status
 from app.core.enums import AssetType, ImageFormat
 from app.modules.assets.dependencies import AssetServiceDep
 from app.modules.assets.schemas import (
+    AssetDeleteResponse,
     AssetDownloadResponse,
     AssetRead,
     AssetUploadResponse,
@@ -86,3 +87,26 @@ async def list_agency_assets(
         owner_id=current_user.id,
         asset_type=asset_type,
     )
+
+
+@router.delete(
+    "/projects/{project_id}/assets/{asset_type}/{asset_id}",
+    response_model=AssetDeleteResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def delete_asset(
+    project_id: uuid.UUID,
+    asset_type: AssetType,
+    asset_id: int,
+    current_user: CurrentUserDep,
+    service: AssetServiceDep,
+) -> AssetDeleteResponse:
+    """Delete an asset from a project (processed asynchronously via Celery)."""
+    return await service.delete_asset(
+        project_id=project_id,
+        asset_type=asset_type,
+        asset_id=asset_id,
+        owner_id=current_user.id,
+    )
+
+  

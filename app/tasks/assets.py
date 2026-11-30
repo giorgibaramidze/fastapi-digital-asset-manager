@@ -46,3 +46,31 @@ def upload_asset_task(
             "formats": formats,
         },
     )
+
+
+@celery_app.task(name="assets.delete")
+def delete_asset_task(
+    asset_type: str,
+    asset_id: int,
+    agency_id: str,
+    project_id: str,
+) -> dict[str, object]:
+    asset_enum = AssetType(asset_type)
+    object_prefix = f"{agency_id}/{project_id}/{asset_id}"
+
+    # Delete Mongo metadata first so clients immediately stop seeing the asset
+    deleted_doc = mongo_manager.delete(asset_enum, asset_id)
+    deleted_objects = minio_manager.delete(asset_enum, object_prefix)
+    
+    logger.info(
+        "Deleted asset: asset_id=%s type=%s mongo_deleted=%s minio_objects=%s",
+        asset_id,
+        asset_type,
+        deleted_doc,
+        deleted_objects,
+    )
+    return {
+        "asset_id": asset_id,
+        "mongo_deleted": deleted_doc,
+        "minio_objects_deleted": deleted_objects,
+    }

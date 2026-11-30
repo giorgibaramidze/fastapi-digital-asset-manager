@@ -50,8 +50,6 @@ class AssetUploadValidation(BaseModel):
 
 
 class AssetUploadResponse(AssetBaseSchema):
-    """Immediate 202 response returned after enqueuing the upload task."""
-
     status: str = "processing"
 
 
@@ -68,3 +66,9 @@ class AssetDownloadResponse(BaseModel):
 class AssetRead(AssetBaseSchema):
     content_type: str
     formats: list[str]
+
+
+class AssetDeleteResponse(BaseModel):
+    asset_id: int
+    asset_type: AssetType
+    status: str = "deleting"
