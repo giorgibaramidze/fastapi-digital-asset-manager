@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.agencies.models import Agency
 from app.modules.agencies.repository import AgencyRepository
 from app.modules.agencies.schemas import AgencyCreate
+from app.tasks.assets import bulk_delete_assets_task
 
 
 class AgencyService:
@@ -59,7 +60,7 @@ class AgencyService:
         agency_id: uuid.UUID,
         owner_id: uuid.UUID,
     ) -> None:
-        """Delete an agency (projects cascade automatically in PostgreSQL)."""
         agency = await self.get_agency(agency_id, owner_id)
         await self.agency_repo.delete(agency)
         await self.db.commit()
+        bulk_delete_assets_task.delay(agency_id=str(agency_id))

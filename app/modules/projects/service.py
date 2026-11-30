@@ -8,6 +8,8 @@ from app.modules.projects.models import Project
 from app.modules.projects.repository import ProjectRepository
 from app.modules.projects.schemas import ProjectCreate
 
+from app.tasks.assets import bulk_delete_assets_task
+
 
 class ProjectService:
     """Business logic for managing agency projects."""
@@ -65,11 +67,15 @@ class ProjectService:
         project_id: uuid.UUID,
         owner_id: uuid.UUID,
     ) -> None:
-        """Delete a project owned by the current user."""
         project = await self.get_project(project_id, owner_id)
+        agency_id = project.agency_id
         await self.project_repo.delete(project)
         await self.db.commit()
-
+        # Enqueue cleanup only after commit succeeds so files aren't lost on rollback
+        bulk_delete_assets_task.delay(
+            agency_id=str(agency_id),
+            project_id=str(project_id),
+        )
 
     async def list_projects(
         self,
