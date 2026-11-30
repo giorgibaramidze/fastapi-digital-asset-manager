@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     MINIO_SECURE: bool = False
     MINIO_PUBLIC_ENDPOINT: str = "localhost:9000"
 
+    MAX_UPLOAD_SIZE_MB: int = 50
+
     @computed_field
     @property
     def DATABASE_URL(self) -> str:
@@ -92,10 +94,14 @@ class Settings(BaseSettings):
     def CELERY_BROKER_URL(self) -> str:
         return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.CELERY_BROKER_DB}"
 
+    @computed_field
+    @property
+    def MAX_UPLOAD_SIZE_BYTES(self) -> int:
+        return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+
 
 @lru_cache
 def get_settings() -> Settings:
-    """Return cached settings instance."""
     return Settings()
 
 

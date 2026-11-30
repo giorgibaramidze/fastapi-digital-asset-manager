@@ -6,6 +6,7 @@ from fastapi import HTTPException, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 
+from app.core.config import settings
 from app.core.enums import AssetType, ImageFormat
 from app.managers.minio import MinIOManager
 from app.managers.mongo import MongoManager
@@ -18,10 +19,27 @@ from app.modules.assets.schemas import (
     AssetUploadResponse,
     AssetUploadValidation,
 )
+from app.modules.projects.models import Project
 from app.modules.projects.repository import ProjectRepository
 from app.tasks.assets import delete_asset_task, upload_asset_task
 
 logger = logging.getLogger(__name__)
+
+CHUNK_SIZE = 1024 * 1024  # 1 MB
+
+
+async def _read_upload_with_limit(file: UploadFile, max_bytes: int) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while chunk := await file.read(CHUNK_SIZE):
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=f"File exceeds maximum allowed size of {settings.MAX_UPLOAD_SIZE_MB} MB.",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 class AssetService:
@@ -41,6 +59,19 @@ class AssetService:
         self.mongo = mongo
         self.minio = minio
 
+    async def _get_owned_project(
+        self,
+        project_id: uuid.UUID,
+        owner_id: uuid.UUID,
+    ) -> Project:
+        project = await self.project_repo.get_by_id_and_owner(project_id, owner_id)
+        if not project:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Project not found.",
+            )
+        return project
+
     async def upload_asset(
         self,
         project_id: uuid.UUID,
@@ -49,14 +80,9 @@ class AssetService:
         owner_id: uuid.UUID,
     ) -> AssetUploadResponse:
         """Verify project ownership, validate file, and enqueue upload task."""
-        project = await self.project_repo.get_by_id_and_owner(project_id, owner_id)
-        if not project:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Project not found.",
-            )
+        project = await self._get_owned_project(project_id, owner_id)
 
-        raw_bytes = await file.read()
+        raw_bytes = await _read_upload_with_limit(file, settings.MAX_UPLOAD_SIZE_BYTES)
 
         try:
             validated = AssetUploadValidation(
@@ -67,7 +93,7 @@ class AssetService:
             )
         except ValidationError as exc:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=exc.errors(include_context=False),
             )
 
@@ -110,12 +136,7 @@ class AssetService:
         expires_seconds: int = 3600,
     ) -> AssetDownloadResponse:
         """Verify ownership and return a temporary MinIO download URL."""
-        project = await self.project_repo.get_by_id_and_owner(project_id, owner_id)
-        if not project:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Project not found.",
-            )
+        project = await self._get_owned_project(project_id, owner_id)
 
         doc = await run_in_threadpool(self.mongo.get, asset_type, asset_id)
         if not doc or doc.get("project_id") != str(project.id):
@@ -170,12 +191,8 @@ class AssetService:
         asset_type: AssetType | None = None,
     ) -> list[AssetRead]:
         """List all assets belonging to an owned project."""
-        project = await self.project_repo.get_by_id_and_owner(project_id, owner_id)
-        if not project:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Project not found.",
-            )
+        project = await self._get_owned_project(project_id, owner_id)
+        
         target_types = [asset_type] if asset_type else list(AssetType)
         assets: list[AssetRead] = []
         for current_type in target_types:
@@ -233,14 +250,10 @@ class AssetService:
         asset_id: int,
         owner_id: uuid.UUID,
     ) -> AssetDeleteResponse:
-        project = await self.project_repo.get_by_id_and_owner(project_id, owner_id)
-        if not project:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Project not found.",
-            )
+        project = await self._get_owned_project(project_id, owner_id)
+
         doc = await run_in_threadpool(self.mongo.get, asset_type, asset_id)
-        
+
         # Ensure the asset actually belongs to this project (asset_id is global)
         if not doc or doc.get("project_id") != str(project.id):
             raise HTTPException(
