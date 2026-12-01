@@ -25,6 +25,11 @@ class MongoManager:
             client.admin.command("ping")
             self._client = client
             self._db = client[self._db_name]
+            for asset_type in AssetType:
+                collection = self._db[asset_type.value]
+                collection.create_index("asset_id", unique=True)
+                collection.create_index("project_id")
+                collection.create_index("agency_id")
 
     def disconnect(self) -> None:
         """Close the underlying PyMongo client."""
@@ -39,7 +44,6 @@ class MongoManager:
         return self._db
 
     def _collection(self, asset_type: AssetType) -> Collection[dict[str, Any]]:
-        """Return the Mongo collection for the given asset type."""
         return self._get_db()[asset_type.value]
 
     def insert(
@@ -47,9 +51,13 @@ class MongoManager:
         asset_type: AssetType,
         document: dict[str, Any],
     ) -> dict[str, Any]:
-        """Insert an asset metadata document and return it without Mongo's _id."""
         doc_copy = dict(document)
-        self._collection(asset_type).insert_one(doc_copy)
+        # Upsert by asset_id so Celery retries stay idempotent without DuplicateKeyError
+        self._collection(asset_type).replace_one(
+            {"asset_id": doc_copy["asset_id"]},
+            doc_copy,
+            upsert=True,
+        )
         doc_copy.pop("_id", None)
         return doc_copy
 
@@ -58,14 +66,12 @@ class MongoManager:
         asset_type: AssetType,
         asset_id: int,
     ) -> dict[str, Any] | None:
-        """Fetch a single asset metadata document by asset_id."""
         return self._collection(asset_type).find_one(
             {"asset_id": asset_id},
             {"_id": 0},
         )
 
     def exists(self, asset_type: AssetType, asset_id: int) -> bool:
-        """Return True if an asset document exists in the given collection."""
         return (
             self._collection(asset_type).count_documents(
                 {"asset_id": asset_id},
@@ -79,11 +85,9 @@ class MongoManager:
         asset_type: AssetType,
         filters: dict[str, Any],
     ) -> list[dict[str, Any]]:
-        """List all asset documents matching the filter dictionary."""
         return list(self._collection(asset_type).find(filters, {"_id": 0}))
 
     def delete(self, asset_type: AssetType, asset_id: int) -> bool:
-        """Delete a single asset document; returns True if deleted."""
         result = self._collection(asset_type).delete_one({"asset_id": asset_id})
         return result.deleted_count > 0
 
@@ -92,7 +96,6 @@ class MongoManager:
         asset_type: AssetType,
         filters: dict[str, Any],
     ) -> int:
-        """Delete all asset documents matching filters."""
         result = self._collection(asset_type).delete_many(filters)
         return result.deleted_count
 

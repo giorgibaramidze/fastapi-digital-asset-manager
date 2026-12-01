@@ -8,8 +8,15 @@ from app.managers.mongo import mongo_manager
 
 logger = logging.getLogger(__name__)
 
+RETRY_KWARGS = {
+    "autoretry_for": (Exception,),
+    "retry_backoff": True,
+    "retry_jitter": True,
+    "max_retries": 3,
+}
 
-@celery_app.task(name="assets.upload")
+
+@celery_app.task(name="assets.upload", **RETRY_KWARGS)
 def upload_asset_task(
     asset_type: str,
     asset_id: int,
@@ -48,7 +55,7 @@ def upload_asset_task(
     )
 
 
-@celery_app.task(name="assets.delete")
+@celery_app.task(name="assets.delete", **RETRY_KWARGS)
 def delete_asset_task(
     asset_type: str,
     asset_id: int,
@@ -76,7 +83,7 @@ def delete_asset_task(
     }
 
 
-@celery_app.task(name="assets.bulk_delete")
+@celery_app.task(name="assets.bulk_delete", **RETRY_KWARGS)
 def bulk_delete_assets_task(
     agency_id: str,
     project_id: str | None = None,

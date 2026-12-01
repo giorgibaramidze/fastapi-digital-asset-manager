@@ -23,12 +23,15 @@ celery_app.conf.update(
     result_serializer="json",
     timezone="UTC",
     enable_utc=True,
+    task_acks_late=True,
+    worker_prefetch_multiplier=1,
 )
 
 
 @worker_process_init.connect
 def init_worker_managers(**_kwargs: object) -> None:
     setup_logging()
+    # Connect after fork so each Celery worker process owns isolated sockets
     mongo_manager.connect()
     minio_manager.connect()
     logger.info("Celery worker connected to MongoDB and MinIO.")
