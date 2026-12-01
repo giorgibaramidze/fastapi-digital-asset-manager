@@ -9,3 +9,5 @@ postman/
 .postman/
 minio.license
 .DS_Store
+.pytest_cache/
+.coverage

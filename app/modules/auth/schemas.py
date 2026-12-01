@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field
+
 from app.modules.users.schemas import NormalizedEmail
 
 

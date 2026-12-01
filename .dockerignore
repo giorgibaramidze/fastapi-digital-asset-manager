@@ -10,3 +10,5 @@ venv/
 postman/
 .postman/
 minio.license
+.pytest_cache/
+.coverage
