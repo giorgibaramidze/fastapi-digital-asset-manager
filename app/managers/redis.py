@@ -1,11 +1,11 @@
+import hmac
+
 import redis.asyncio as aioredis
 
 from app.core.config import settings
 
 
 class RedisManager:
-    """Thin async wrapper around a Redis connection pool."""
-
     def __init__(self, redis_url: str) -> None:
         self._redis_url = redis_url
         self._client: aioredis.Redis | None = None
@@ -40,9 +40,43 @@ class RedisManager:
         )
         return bool(result)
 
-
     async def next_asset_id(self) -> int:
         return await self._get_client().incr("asset:id:counter")
 
+    async def acquire_otp_cooldown(self, email: str, cooldown_seconds: int) -> bool:
+        # NX atomically enforces a 60s gap between resend requests
+        result = await self._get_client().set(
+            f"otp:cooldown:{email}", "1", ex=cooldown_seconds, nx=True
+        )
+        return bool(result)
+
+    async def store_otp(self, email: str, code: str, ttl_seconds: int) -> None:
+        client = self._get_client()
+        await client.set(f"otp:code:{email}", code, ex=ttl_seconds)
+        await client.delete(f"otp:attempts:{email}")
+
+    async def verify_otp(
+        self,
+        email: str,
+        code: str,
+        max_attempts: int,
+        ttl_seconds: int,
+    ) -> bool:
+        client = self._get_client()
+        code_key = f"otp:code:{email}"
+        attempts_key = f"otp:attempts:{email}"
+        stored_code = await client.get(code_key)
+        if not stored_code:
+            return False
+        if hmac.compare_digest(stored_code, code):
+            await client.delete(code_key, attempts_key)
+            return True
+        attempts = await client.incr(attempts_key)
+        if attempts == 1:
+            await client.expire(attempts_key, ttl_seconds)
+        # Invalidate the OTP after max failed guesses to block brute-force attacks
+        if attempts >= max_attempts:
+            await client.delete(code_key, attempts_key)
+        return False
 
 redis_manager = RedisManager(settings.REDIS_URL)

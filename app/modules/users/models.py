@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from sqlalchemy import String
+from sqlalchemy import String, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
@@ -36,7 +36,11 @@ class User(TimestampMixin, Base):
         default=True,
         nullable=False,
     )
-    is_verified: Mapped[bool] = mapped_column(default=True)
+    is_verified: Mapped[bool] = mapped_column(
+        default=False,
+        server_default=false(),
+        nullable=False,
+    )
 
     agencies: Mapped[list["Agency"]] = relationship(
         "Agency",

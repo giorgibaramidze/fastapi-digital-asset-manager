@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 celery_app = Celery(
     "asset_manager",
     broker=settings.CELERY_BROKER_URL,
-    include=["app.tasks.assets"],
+    include=["app.tasks.assets", "app.tasks.email"],
 )
 
 celery_app.conf.update(
@@ -42,3 +42,4 @@ def shutdown_worker_managers(**_kwargs: object) -> None:
     minio_manager.disconnect()
     mongo_manager.disconnect()
     logger.info("Celery worker disconnected from MongoDB and MinIO.")
+

@@ -4,7 +4,13 @@ from fastapi import APIRouter, Depends, status
 from fastapi.security import OAuth2PasswordRequestForm
 
 from app.modules.auth.dependencies import AuthServiceDep
-from app.modules.auth.schemas import MessageResponse, RefreshRequest, TokenResponse
+from app.modules.auth.schemas import (
+    MessageResponse,
+    RefreshRequest,
+    ResendVerificationRequest,
+    TokenResponse,
+    VerifyEmailRequest,
+)
 from app.modules.users.models import User
 from app.modules.users.schemas import UserCreate, UserRead
 
@@ -37,3 +43,25 @@ async def logout(payload: RefreshRequest, service: AuthServiceDep) -> MessageRes
     """Revoke the provided refresh token."""
     await service.logout(payload.refresh_token)
     return MessageResponse(message="Logged out successfully.")
+
+
+@router.post("/verify-email", response_model=MessageResponse)
+async def verify_email(
+    payload: VerifyEmailRequest,
+    service: AuthServiceDep,
+) -> MessageResponse:
+    """Verify a user's email address using a 6-digit OTP code."""
+    await service.verify_email(email=payload.email, code=payload.code)
+    return MessageResponse(message="Email verified successfully.")
+
+
+@router.post("/resend-verification", response_model=MessageResponse)
+async def resend_verification(
+    payload: ResendVerificationRequest,
+    service: AuthServiceDep,
+) -> MessageResponse:
+    """Send a new 6-digit verification code to an unverified account."""
+    await service.resend_verification(email=payload.email)
+    return MessageResponse(
+        message="If the account exists and is unverified, a verification code has been sent."
+    )

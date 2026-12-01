@@ -143,6 +143,8 @@ services:
         condition: service_healthy
       mongo:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     volumes:
       - .:/app
       
@@ -160,6 +162,15 @@ services:
         condition: service_healthy
       celery_worker:
         condition: service_started
+
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: asset_mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
 
 volumes:
   postgres_data:

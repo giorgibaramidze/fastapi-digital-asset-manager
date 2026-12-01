@@ -37,8 +37,11 @@ async def get_current_user(
         raise InvalidAccessToken()
 
     user = await user_repo.get_by_id(user_id)
-    if not user or not user.is_active:
+    
+    if not user or not user.is_active or not user.is_verified:
         raise InvalidAccessToken()
+
+    
 
     return user
 

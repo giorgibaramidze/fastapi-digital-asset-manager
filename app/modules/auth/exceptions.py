@@ -41,3 +41,27 @@ class RefreshTokenRevoked(AppException):
     status_code = status.HTTP_401_UNAUTHORIZED
     error_code = "REFRESH_TOKEN_REVOKED"
     detail = "Refresh token has been revoked."
+
+
+class EmailNotVerified(AppException):
+    status_code = status.HTTP_403_FORBIDDEN
+    error_code = "EMAIL_NOT_VERIFIED"
+    detail = "Email address is not verified."
+
+
+class EmailAlreadyVerified(AppException):
+    status_code = status.HTTP_400_BAD_REQUEST
+    error_code = "EMAIL_ALREADY_VERIFIED"
+    detail = "Email address is already verified."
+
+
+class InvalidVerificationCode(AppException):
+    status_code = status.HTTP_400_BAD_REQUEST
+    error_code = "INVALID_VERIFICATION_CODE"
+    detail = "Invalid or expired verification code."
+
+
+class VerificationResendCooldown(AppException):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    error_code = "VERIFICATION_RESEND_COOLDOWN"
+    detail = "Please wait before requesting a new verification code."

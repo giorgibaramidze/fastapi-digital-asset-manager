@@ -8,3 +8,4 @@ venv/
 postman/
 .postman/
 minio.license
+.DS_Store

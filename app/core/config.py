@@ -7,7 +7,6 @@ from sqlalchemy.engine import URL
 
 
 class Settings(BaseSettings):
-    """Core settings loaded from environment variables or .env file."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -56,6 +55,20 @@ class Settings(BaseSettings):
     MINIO_PUBLIC_ENDPOINT: str = "localhost:9000"
 
     MAX_UPLOAD_SIZE_MB: int = 50
+
+    # Email / SMTP Settings (defaults target local Mailpit container)
+    SMTP_HOST: str = "mailpit"
+    SMTP_PORT: int = 1025
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = "noreply@assetmanager.local"
+    SMTP_FROM_NAME: str = "Asset Manager"
+    SMTP_STARTTLS: bool = False
+    SMTP_SSL_TLS: bool = False
+    # Email Verification OTP Settings
+    OTP_EXPIRE_SECONDS: int = 600
+    OTP_RESEND_COOLDOWN_SECONDS: int = 60
+    OTP_MAX_ATTEMPTS: int = 5
 
     @computed_field
     @property
