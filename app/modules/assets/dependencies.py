@@ -2,13 +2,11 @@ from typing import Annotated
 
 from fastapi import Depends
 
+from app.core.dependencies import RedisDep
 from app.managers.dependencies import MinIODep, MongoDep
 from app.modules.agencies.dependencies import AgencyRepoDep
 from app.modules.assets.service import AssetService
-from app.core.dependencies import RedisDep
 from app.modules.projects.dependencies import ProjectRepoDep
-
-
 
 
 def get_asset_service(

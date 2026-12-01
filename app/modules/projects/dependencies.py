@@ -1,11 +1,11 @@
 from typing import Annotated
 
-from app.modules.projects.service import ProjectService
 from fastapi import Depends
 
 from app.db.session import DBSessionDep
 from app.modules.agencies.dependencies import AgencyRepoDep
 from app.modules.projects.repository import ProjectRepository
+from app.modules.projects.service import ProjectService
 
 
 def get_project_repository(db: DBSessionDep) -> ProjectRepository:

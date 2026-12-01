@@ -14,7 +14,7 @@ from app.managers.image_processor import ImageProcessor
 class MinIOManager:
     """Thin wrapper around a MinIO S3 client."""
 
-    IMAGE_TRANSFORMS: dict[ImageFormat, Callable[[bytes], bytes]] = {
+    IMAGE_TRANSFORMS: dict[ImageFormat, Callable[[bytes], bytes]] = {  # noqa: RUF012
         ImageFormat.BASE: ImageProcessor.base,
         ImageFormat.VERTICAL: ImageProcessor.vertical,
         ImageFormat.LANDSCAPE: ImageProcessor.landscape,
@@ -30,7 +30,6 @@ class MinIOManager:
         secure: bool = False,
         public_endpoint: str | None = None,
     ) -> None:
-        """Store MinIO connection settings; call connect() before storage calls."""
         self._endpoint = endpoint
         self._public_endpoint = public_endpoint or endpoint
         self._access_key = access_key
@@ -40,7 +39,6 @@ class MinIOManager:
         self._public_client: Minio | None = None
 
     def connect(self) -> None:
-        """Build the MinIO client and ensure one bucket exists per asset type."""
         if not self._client:
             client = Minio(
                 endpoint=self._endpoint,
@@ -53,6 +51,7 @@ class MinIOManager:
                     client.make_bucket(asset_type.value)
             self._client = client
 
+            # Explicit region lets presigned URLs sign offline for the public host
             self._public_client = Minio(
                 endpoint=self._public_endpoint,
                 access_key=self._access_key,
@@ -62,7 +61,6 @@ class MinIOManager:
             )
 
     def disconnect(self) -> None:
-        """Release the MinIO client reference."""
         self._client = None
         self._public_client = None
 
@@ -94,7 +92,6 @@ class MinIOManager:
         data: bytes,
         content_type: str,
     ) -> list[str]:
-        """Store an asset (generating all variants for images) and return format names."""
         bucket = asset_type.value
         if asset_type == AssetType.IMAGES:
             stored_formats: list[str] = []
@@ -114,7 +111,6 @@ class MinIOManager:
         object_name: str,
         expires_seconds: int = 3600,
     ) -> str:
-        """Generate a time-limited pre-signed download URL reachable by the client."""
         if not self._public_client:
             raise RuntimeError("MinIOManager is not connected. Call connect() first.")
         return self._public_client.presigned_get_object(
@@ -124,7 +120,6 @@ class MinIOManager:
         )
 
     def exists(self, asset_type: AssetType, object_name: str) -> bool:
-        """Return True if the object exists in MinIO."""
         try:
             self._get_client().stat_object(asset_type.value, object_name)
             return True
