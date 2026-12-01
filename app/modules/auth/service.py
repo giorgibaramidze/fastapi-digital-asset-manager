@@ -1,7 +1,6 @@
 import uuid
 
 import jwt
-from fastapi import HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +15,13 @@ from app.core.security import (
     verify_password,
 )
 from app.managers.redis import RedisManager
+from app.modules.auth.exceptions import (
+    EmailAlreadyRegistered,
+    InactiveAccount,
+    InvalidCredentials,
+    InvalidRefreshToken,
+    RefreshTokenRevoked,
+)
 from app.modules.auth.schemas import TokenResponse
 from app.modules.users.models import User
 from app.modules.users.repository import UserRepository
@@ -36,10 +42,7 @@ class AuthService:
     async def register(self, payload: UserCreate) -> User:
         existing_user = await self.user_repo.get_by_email(payload.email)
         if existing_user:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Email is already registered.",
-            )
+            raise EmailAlreadyRegistered()
 
         hashed = await run_in_threadpool(hash_password, payload.password)
         user = User(
@@ -54,10 +57,7 @@ class AuthService:
             await self.db.commit()
         except IntegrityError:
             await self.db.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Email is already registered.",
-            )
+            raise EmailAlreadyRegistered()
         return user
 
     async def login(self, email: str, password: str) -> TokenResponse:
@@ -65,17 +65,11 @@ class AuthService:
         if not user or not await run_in_threadpool(
             verify_password, password, user.hashed_password
         ):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid email or password.",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+            raise InvalidCredentials()
+
 
         if not user.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="User account is inactive.",
-            )
+            raise InactiveAccount()
 
         return TokenResponse(
             access_token=create_access_token(user.id),
@@ -86,34 +80,22 @@ class AuthService:
         try:
             payload = decode_token(refresh_token, expected_type=TokenType.REFRESH)
         except jwt.PyJWTError:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired refresh token.",
-            )
+            raise InvalidRefreshToken()
 
         revoked_now = await self.redis.blacklist_token_once(
             payload.jti, get_remaining_ttl(payload)
         )
         if not revoked_now:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Refresh token has been revoked.",
-            )
+            raise RefreshTokenRevoked()
 
         try:
             user_id = uuid.UUID(payload.sub)
         except ValueError:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid token subject.",
-            )
+            raise InvalidRefreshToken("Invalid token subject.")
 
         user = await self.user_repo.get_by_id(user_id)
         if not user or not user.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="User not found or inactive.",
-            )
+            raise InvalidRefreshToken("User not found or inactive.")
 
         return TokenResponse(
             access_token=create_access_token(user.id),

@@ -1,9 +1,9 @@
 import uuid
 
-from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.agencies.exceptions import AgencyAlreadyExists, AgencyNotFound
 from app.modules.agencies.models import Agency
 from app.modules.agencies.repository import AgencyRepository
 from app.modules.agencies.schemas import AgencyCreate
@@ -23,10 +23,8 @@ class AgencyService:
     ) -> Agency:
         existing = await self.agency_repo.get_by_name_and_owner(payload.name, owner_id)
         if existing:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An agency with this name already exists.",
-            )
+            raise AgencyAlreadyExists()
+
         agency = Agency(
             name=payload.name,
             description=payload.description,
@@ -37,10 +35,8 @@ class AgencyService:
             await self.db.commit()
         except IntegrityError:
             await self.db.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An agency with this name already exists.",
-            )
+            raise AgencyAlreadyExists()
+
         return agency
 
     async def list_agencies(self, owner_id: uuid.UUID) -> list[Agency]:
@@ -53,10 +49,8 @@ class AgencyService:
     ) -> Agency:
         agency = await self.agency_repo.get_by_id_and_owner(agency_id, owner_id)
         if not agency:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Agency not found.",
-            )
+            raise AgencyNotFound()
+
         return agency
 
     async def delete_agency(

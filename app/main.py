@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import app.db.models
 from app.api.v1.router import api_v1_router
 from app.core.config import settings
+from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
 from app.db.session import engine
 from app.managers.minio import minio_manager
@@ -48,6 +49,8 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    register_exception_handlers(app)
     app.include_router(api_v1_router)
 
     return app

@@ -1,10 +1,11 @@
 import uuid
 
-from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.agencies.exceptions import AgencyNotFound
 from app.modules.agencies.repository import AgencyRepository
+from app.modules.projects.exceptions import ProjectAlreadyExists, ProjectNotFound
 from app.modules.projects.models import Project
 from app.modules.projects.repository import ProjectRepository
 from app.modules.projects.schemas import ProjectCreate
@@ -29,10 +30,7 @@ class ProjectService:
     ) -> None:
         agency = await self.agency_repo.get_by_id_and_owner(agency_id, owner_id)
         if not agency:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Agency not found.",
-            )
+            raise AgencyNotFound()
 
     async def create_project(
         self,
@@ -45,10 +43,8 @@ class ProjectService:
             payload.name, agency_id
         )
         if existing:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="A project with this name already exists in this agency.",
-            )
+            raise ProjectAlreadyExists()
+
         project = Project(
             name=payload.name,
             description=payload.description,
@@ -60,10 +56,8 @@ class ProjectService:
             await self.db.commit()
         except IntegrityError:
             await self.db.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="A project with this name already exists in this agency.",
-            )
+            raise ProjectAlreadyExists()
+
         return project
 
     async def get_project(
@@ -71,13 +65,10 @@ class ProjectService:
         project_id: uuid.UUID,
         owner_id: uuid.UUID,
     ) -> Project:
-        """Fetch a project owned by the current user or raise 404."""
         project = await self.project_repo.get_by_id_and_owner(project_id, owner_id)
         if not project:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Project not found.",
-            )
+            raise ProjectNotFound()
+
         return project
 
     async def delete_project(

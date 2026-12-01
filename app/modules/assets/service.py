@@ -2,16 +2,21 @@ import base64
 import logging
 import uuid
 
-from fastapi import HTTPException, UploadFile, status
+from fastapi import UploadFile
 from fastapi.concurrency import run_in_threadpool
-from pydantic import ValidationError
 
 from app.core.config import settings
 from app.core.enums import AssetType, ImageFormat
 from app.managers.minio import MinIOManager
 from app.managers.mongo import MongoManager
 from app.managers.redis import RedisManager
+from app.modules.agencies.exceptions import AgencyNotFound
 from app.modules.agencies.repository import AgencyRepository
+from app.modules.assets.exceptions import (
+    AssetFileTooLarge,
+    AssetFormatNotAvailable,
+    AssetNotFound,
+)
 from app.modules.assets.schemas import (
     AssetDeleteResponse,
     AssetDownloadResponse,
@@ -19,6 +24,7 @@ from app.modules.assets.schemas import (
     AssetUploadResponse,
     AssetUploadValidation,
 )
+from app.modules.projects.exceptions import ProjectNotFound
 from app.modules.projects.models import Project
 from app.modules.projects.repository import ProjectRepository
 from app.tasks.assets import delete_asset_task, upload_asset_task
@@ -34,17 +40,14 @@ async def _read_upload_with_limit(file: UploadFile, max_bytes: int) -> bytes:
     while chunk := await file.read(CHUNK_SIZE):
         total += len(chunk)
         if total > max_bytes:
-            raise HTTPException(
-                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                detail=f"File exceeds maximum allowed size of {settings.MAX_UPLOAD_SIZE_MB} MB.",
+            raise AssetFileTooLarge(
+                f"File exceeds maximum allowed size of {settings.MAX_UPLOAD_SIZE_MB} MB."
             )
         chunks.append(chunk)
     return b"".join(chunks)
 
 
 class AssetService:
-    """Business logic for asset operations."""
-
     def __init__(
         self,
         project_repo: ProjectRepository,
@@ -66,10 +69,8 @@ class AssetService:
     ) -> Project:
         project = await self.project_repo.get_by_id_and_owner(project_id, owner_id)
         if not project:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Project not found.",
-            )
+            raise ProjectNotFound()
+
         return project
 
     async def upload_asset(
@@ -84,18 +85,12 @@ class AssetService:
 
         raw_bytes = await _read_upload_with_limit(file, settings.MAX_UPLOAD_SIZE_BYTES)
 
-        try:
-            validated = AssetUploadValidation(
-                asset_type=asset_type,
-                filename=file.filename or "",
-                content_type=file.content_type or "",
-                size_bytes=len(raw_bytes),
-            )
-        except ValidationError as exc:
-            raise HTTPException(
-                status_code=status.status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=exc.errors(include_context=False),
-            )
+        validated = AssetUploadValidation(
+            asset_type=asset_type,
+            filename=file.filename or "",
+            content_type=file.content_type or "",
+            size_bytes=len(raw_bytes),
+        )
 
         asset_id = await self.redis.next_asset_id()
         file_b64 = base64.b64encode(raw_bytes).decode("ascii")
@@ -146,25 +141,18 @@ class AssetService:
                 asset_type.value,
                 project.id,
             )
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Asset not found.",
-            )
+            raise AssetNotFound()
 
         if asset_format.value not in doc.get("formats", []):
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Format '{asset_format.value}' is not available for this asset.",
+            raise AssetFormatNotAvailable(
+                f"Format '{asset_format.value}' is not available for this asset."
             )
 
         object_name = (
             f"{project.agency_id}/{project.id}/{asset_id}/{asset_format.value}"
         )
         if not await run_in_threadpool(self.minio.exists, asset_type, object_name):
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Asset file not found in storage.",
-            )
+            raise AssetNotFound("Asset file not found in storage.")
 
         url = await run_in_threadpool(
             self.minio.get, asset_type, object_name, expires_seconds
@@ -192,7 +180,7 @@ class AssetService:
     ) -> list[AssetRead]:
         """List all assets belonging to an owned project."""
         project = await self._get_owned_project(project_id, owner_id)
-        
+
         target_types = [asset_type] if asset_type else list(AssetType)
         assets: list[AssetRead] = []
         for current_type in target_types:
@@ -219,10 +207,7 @@ class AssetService:
         """List all assets belonging to an owned agency."""
         agency = await self.agency_repo.get_by_id_and_owner(agency_id, owner_id)
         if not agency:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Agency not found.",
-            )
+            raise AgencyNotFound()
 
         target_types = [asset_type] if asset_type else list(AssetType)
         assets: list[AssetRead] = []
@@ -256,10 +241,8 @@ class AssetService:
 
         # Ensure the asset actually belongs to this project (asset_id is global)
         if not doc or doc.get("project_id") != str(project.id):
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Asset not found.",
-            )
+            raise AssetNotFound()
+
         delete_asset_task.delay(
             asset_type=asset_type.value,
             asset_id=asset_id,
