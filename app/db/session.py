@@ -14,7 +14,9 @@ engine = create_async_engine(
     settings.DATABASE_URL,
     pool_pre_ping=True,
     pool_recycle=1800,
-    echo=False
+    echo=False,
+    # Disable statement caches for PgBouncer transaction pooling compatibility
+    connect_args={"statement_cache_size": 0, "prepared_statement_cache_size": 0},
 )
 
 AsyncSessionLocal = async_sessionmaker(

@@ -38,6 +38,7 @@ TEST_DATABASE_URL = (
     .set(database=TEST_DB_NAME)
     .render_as_string(hide_password=False)
 )
+PG_CONNECT_ARGS = {"statement_cache_size": 0, "prepared_statement_cache_size": 0}
 
 
 @pytest.fixture(scope="session")
@@ -49,7 +50,10 @@ def prepare_test_database() -> Generator[None, None, None]:
             .render_as_string(hide_password=False)
         )
         admin_engine = create_async_engine(
-            admin_url, isolation_level="AUTOCOMMIT", poolclass=NullPool
+            admin_url,
+            isolation_level="AUTOCOMMIT",
+            poolclass=NullPool,
+            connect_args=PG_CONNECT_ARGS,
         )
         async with admin_engine.connect() as conn:
             exists = await conn.scalar(
@@ -60,14 +64,18 @@ def prepare_test_database() -> Generator[None, None, None]:
                 await conn.execute(text(f'CREATE DATABASE "{TEST_DB_NAME}"'))
         await admin_engine.dispose()
 
-        test_engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
+        test_engine = create_async_engine(
+            TEST_DATABASE_URL, poolclass=NullPool, connect_args=PG_CONNECT_ARGS
+        )
         async with test_engine.begin() as conn:
             await conn.run_sync(Base.metadata.drop_all)
             await conn.run_sync(Base.metadata.create_all)
         await test_engine.dispose()
 
     async def _teardown() -> None:
-        test_engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
+        test_engine = create_async_engine(
+            TEST_DATABASE_URL, poolclass=NullPool, connect_args=PG_CONNECT_ARGS
+        )
         async with test_engine.begin() as conn:
             await conn.run_sync(Base.metadata.drop_all)
         await test_engine.dispose()
@@ -81,7 +89,9 @@ def prepare_test_database() -> Generator[None, None, None]:
 async def db_session(
     prepare_test_database: None,
 ) -> AsyncGenerator[AsyncSession, None]:
-    engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
+    engine = create_async_engine(
+        TEST_DATABASE_URL, poolclass=NullPool, connect_args=PG_CONNECT_ARGS
+    )
     async with engine.connect() as conn:
         outer_tx = await conn.begin()
         session = AsyncSession(
