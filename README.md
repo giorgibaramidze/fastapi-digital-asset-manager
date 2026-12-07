@@ -8,7 +8,8 @@ A production-oriented backend API for client agencies to manage projects and asy
 
 ```mermaid
 flowchart LR
-    Client["Client / Swagger UI"] --> API["FastAPI API (:8000)"]
+    Client["Client / Swagger UI"] --> Nginx["Nginx (:80 Reverse Proxy + Rate Limit)"]
+    Nginx --> API["Gunicorn + UvicornWorkers (:8000)"]
     API --> PgBouncer["PgBouncer (:6432 -> :5432)"]
     PgBouncer --> Postgres["PostgreSQL 16 (Users, Agencies, Projects)"]
     API --> Redis["Redis 7 (OTP, JWT Blacklist, ID Counter, Broker)"]
@@ -24,6 +25,7 @@ flowchart LR
 
 | Service | Purpose |
 |---|---|
+| **Nginx + Gunicorn (`UvicornWorker`)** | Production reverse proxy (55MB upload cap, gzip, IP rate limiting, `X-Forwarded-*` headers) in front of multi-process ASGI workers (`gunicorn.conf.py`). |
 | **PostgreSQL + PgBouncer** | Relational data (`users`, `agencies`, `projects`), ownership constraints, and cascading deletes via SQLAlchemy 2 (async) & Alembic, pooled through PgBouncer in `transaction` mode. |
 | **MongoDB** | Flexible asset metadata (`asset_id`, `agency_id`, `project_id`, `filename`, `content_type`, `formats`), one collection per `AssetType`. |
 | **MinIO (S3)** | Binary object storage with one bucket per `AssetType` and temporary pre-signed download URLs. |
@@ -59,15 +61,25 @@ openssl rand -hex 32
 
 > **MinIO License Note**: `docker-compose.yaml` uses `quay.io/minio/aistor/minio:latest` and mounts `./minio.license:/minio.license:ro`. Place your `minio.license` file in the project root before starting MinIO (`.gitignore` excludes it from Git).
 
-### 2. Start All Services
+### 2. Start Development Stack
 
 ```bash
 docker compose up -d --build
 ```
 
-The API container automatically runs `alembic upgrade head` through PgBouncer before starting Uvicorn.
+The API container automatically runs `alembic upgrade head` through PgBouncer before starting Uvicorn (`--reload`).
 
-### 3. Service URLs
+### 3. Start Production Stack (`Nginx` + `Gunicorn`)
+
+`docker-compose.prod.yaml` runs the container as non-root `appuser`, serves FastAPI through **Gunicorn + `uvicorn-worker`** (`gunicorn.conf.py`), places **Nginx** in front on port `80` (`client_max_body_size 55M`, gzip, IP rate limiting), and keeps PostgreSQL, PgBouncer, Redis, MongoDB, and admin UIs unexposed outside the Docker network:
+
+```bash
+docker compose -f docker-compose.prod.yaml up -d --build
+```
+
+Swagger UI is then served via Nginx at **http://localhost/docs**.
+
+### 4. Service URLs (Development)
 
 | Service | URL |
 |---|---|
@@ -139,6 +151,9 @@ app/
 ├── modules/         # Domain modules (users, auth, agencies, projects, assets)
 └── tasks/           # Thin Celery background tasks (assets, email)
 alembic/             # Database migrations
+nginx/default.conf   # Production Nginx reverse proxy & rate limiting config
+gunicorn.conf.py     # Gunicorn multi-worker ASGI configuration
+docker-compose.prod.yaml
 tests/
 ├── conftest.py      # Savepoint-rolled-back DB, Redis DB 15, Mongo test DB, MinIO, AsyncClient
 ├── unit/            # Security, image processor, and Celery task unit tests
